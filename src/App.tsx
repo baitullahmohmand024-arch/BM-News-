@@ -1,3 +1,4 @@
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import { useCallback, useEffect, useState } from 'react';
 import { Layout } from './components/Layout';
 import { BrandReferencesScreen } from './components/screens/BrandReferencesScreen';
@@ -11,6 +12,14 @@ import { SettingsScreen } from './components/screens/SettingsScreen';
 import { TrendingNewsScreen } from './components/screens/TrendingNewsScreen';
 import { ToastContainer, type ToastItem } from './components/Toast';
 import { api } from './lib/api';
+import {
+  auth,
+  signInWithGoogle,
+  signOutFirebase,
+  syncWorkspaceToFirestore,
+  testFirestoreConnection,
+  type FirestoreConnectionState,
+} from './lib/firebase';
 import type {
   AutomationLog,
   AutomationSettings,
@@ -51,6 +60,11 @@ export default function App() {
   const [discovering, setDiscovering] = useState(false);
   const [runningCycle, setRunningCycle] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const [fbUser, setFbUser] = useState<User | null>(null);
+  const [fbConnState, setFbConnState] = useState<FirestoreConnectionState>('checking');
+  const [fbConnDetail, setFbConnDetail] = useState('Checking Firestore connectivity…');
+  const [syncingFirebase, setSyncingFirebase] = useState(false);
 
   const notify = useCallback((type: ToastItem['type'], message: string) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -103,6 +117,73 @@ export default function App() {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  const runFirebaseCheck = useCallback(async () => {
+    setFbConnState('checking');
+    const res = await testFirestoreConnection();
+    setFbConnState(res.state);
+    setFbConnDetail(res.detail);
+  }, []);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setFbUser(u);
+    });
+    void runFirebaseCheck();
+    return unsub;
+  }, [runFirebaseCheck]);
+
+  const handleFirebaseSignIn = async () => {
+    try {
+      const user = await signInWithGoogle();
+      notify('success', `Signed in to Firebase as ${user.email || user.displayName || 'User'}.`);
+      void runFirebaseCheck();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Google sign-in failed.';
+      notify('error', msg);
+    }
+  };
+
+  const handleFirebaseSignOut = async () => {
+    try {
+      await signOutFirebase();
+      notify('info', 'Signed out of Firebase.');
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Sign-out failed.');
+    }
+  };
+
+  const handleFirebaseSync = async () => {
+    if (!fbUser) {
+      notify('error', 'Sign in with Google first to sync your workspace to Firestore.');
+      return;
+    }
+    setSyncingFirebase(true);
+    try {
+      const res = await syncWorkspaceToFirestore({
+        uid: fbUser.uid,
+        email: fbUser.email,
+        displayName: fbUser.displayName,
+        stories,
+        posts,
+        brandRefs,
+        settings,
+      });
+      notify(
+        'success',
+        `Synced to Firestore: ${res.storiesSynced} stories, ${res.postsSynced} posts, ${res.refsSynced} brand styles.`
+      );
+      setFbConnState('reachable');
+      setFbConnDetail(`Synced with Firestore (tailormat-247fc) as ${fbUser.email || fbUser.uid}.`);
+    } catch (err) {
+      notify(
+        'error',
+        `Firestore sync failed: ${err instanceof Error ? err.message : 'Check Firestore rules in Settings → Firebase Sync.'}`
+      );
+    } finally {
+      setSyncingFirebase(false);
+    }
+  };
 
   // Listen for iframe-safe Meta OAuth popup callback messages
   useEffect(() => {
@@ -197,6 +278,9 @@ export default function App() {
         discovering={discovering}
         queuedCount={stats?.queuedPosts ?? 0}
         metaConnected={Boolean(meta?.connected)}
+        firebaseEmail={fbUser?.email || fbUser?.displayName || null}
+        onFirebaseSignIn={() => void handleFirebaseSignIn()}
+        onFirebaseSignOut={() => void handleFirebaseSignOut()}
       >
         {screen === 'dashboard' && (
           <DashboardScreen
@@ -296,6 +380,14 @@ export default function App() {
             onRunCycle={() => void handleRunFullCycle()}
             onRefreshLogs={(lvl) => void handleRefreshLogs(lvl)}
             onNotify={notify}
+            firebaseEmail={fbUser?.email || fbUser?.displayName || null}
+            firebaseConnState={fbConnState}
+            firebaseConnDetail={fbConnDetail}
+            syncingFirebase={syncingFirebase}
+            onFirebaseSignIn={() => void handleFirebaseSignIn()}
+            onFirebaseSignOut={() => void handleFirebaseSignOut()}
+            onFirebaseTest={() => void runFirebaseCheck()}
+            onFirebaseSync={() => void handleFirebaseSync()}
           />
         )}
       </Layout>

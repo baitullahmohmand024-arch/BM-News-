@@ -9,15 +9,28 @@ on:
 jobs:
   build-android-apk:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
+
+      - name: Setup Bun (matches repository bun.lock)
+        uses: oven-sh/setup-bun@v2
+
+      - name: Cache Bun dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock', 'package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
 
       - name: Setup Java 21 (for Android Gradle)
         uses: actions/setup-java@v4
@@ -29,23 +42,28 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Install web dependencies
-        run: npm ci
+        run: |
+          if [ -f "bun.lock" ]; then
+            bun install --frozen-lockfile
+          else
+            bun install
+          fi
 
       - name: Build production web bundle
         env:
           # Set VITE_API_BASE_URL in GitHub Repository Secrets to your deployed Cloud Run backend URL
           VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
-        run: npm run build
+        run: bun run build
 
       - name: Install Capacitor CLI and Android runtime
-        run: npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+        run: bun add --no-save @capacitor/core @capacitor/cli @capacitor/android
 
-      - name: Initialize Android project if missing
+      - name: Initialize and sync Capacitor Android project
         run: |
           if [ ! -d "android" ]; then
-            npx cap add android
+            npx --no-install cap add android
           fi
-          npx cap sync android
+          npx --no-install cap sync android
 
       - name: Build Debug APK
         working-directory: android

@@ -46,6 +46,9 @@ interface LayoutProps {
   discovering: boolean;
   queuedCount: number;
   metaConnected: boolean;
+  firebaseEmail: string | null;
+  onFirebaseSignIn: () => void;
+  onFirebaseSignOut: () => void;
   children: ReactNode;
 }
 
@@ -56,6 +59,9 @@ export function Layout({
   discovering,
   queuedCount,
   metaConnected,
+  firebaseEmail,
+  onFirebaseSignIn,
+  onFirebaseSignOut,
   children,
 }: LayoutProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -132,12 +138,36 @@ export function Layout({
           {renderNavGroup('Distribution & Cloud', 'publish')}
         </nav>
 
-        <div className="p-4 border-t border-slate-200 dark:border-[#1E2D4A] text-xs text-slate-500 dark:text-slate-400">
+        <div className="p-4 border-t border-slate-200 dark:border-[#1E2D4A] text-xs text-slate-500 dark:text-slate-400 space-y-2.5">
           <div className="flex items-center justify-between">
             <span>Meta Page</span>
             <span className={metaConnected ? 'text-emerald-600 dark:text-emerald-400 font-medium' : 'text-slate-400'}>
               {metaConnected ? 'Connected' : 'Not linked'}
             </span>
+          </div>
+          <div className="pt-2 border-t border-slate-100 dark:border-[#1E2D4A]">
+            {firebaseEmail ? (
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate text-slate-700 dark:text-slate-200" title={firebaseEmail}>
+                  {firebaseEmail}
+                </span>
+                <button
+                  type="button"
+                  onClick={onFirebaseSignOut}
+                  className="text-[11px] text-slate-400 hover:text-red-500 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Sign out
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={onFirebaseSignIn}
+                className="w-full py-1.5 px-2.5 rounded-md border border-slate-200 dark:border-[#1E2D4A] text-slate-700 dark:text-slate-200 hover:border-[#D4AF37] hover:text-[#9A7B1C] dark:hover:text-[#D4AF37] transition-colors text-xs font-medium cursor-pointer"
+              >
+                Sign in with Google
+              </button>
+            )}
           </div>
         </div>
       </aside>
