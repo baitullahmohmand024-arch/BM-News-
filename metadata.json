@@ -1,0 +1,6 @@
+{
+  "name": "BM NEWS",
+  "description": "Global automated news discovery, transparent trend analysis, AI post creation, and official Meta Facebook publishing platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

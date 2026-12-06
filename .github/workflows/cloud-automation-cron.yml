@@ -1,0 +1,33 @@
+name: BM NEWS 24/7 Cloud Automation Trigger
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Runs every 60 minutes even when your Android phone is switched off
+    - cron: '0 * * * *'
+
+jobs:
+  trigger-news-cycle:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger BM NEWS Cloud Automation Endpoint
+        env:
+          BM_NEWS_BACKEND_URL: ${{ secrets.BM_NEWS_BACKEND_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$BM_NEWS_BACKEND_URL" ]; then
+            echo "Set BM_NEWS_BACKEND_URL in GitHub Repository Secrets to enable 24/7 cloud triggers."
+            exit 0
+          fi
+          echo "Triggering BM NEWS automation cycle..."
+          HTTP_CODE=$(curl -sS -o response.json -w "%{http_code}" \
+            -X POST "${BM_NEWS_BACKEND_URL%/}/api/automation/run" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d '{"source":"github_actions_cron"}')
+          cat response.json
+          echo ""
+          if [ "$HTTP_CODE" -ge 400 ]; then
+            echo "Automation cycle returned HTTP $HTTP_CODE"
+            exit 1
+          fi
